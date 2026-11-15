@@ -125,13 +125,13 @@ export function useShoppingList() {
   }, [setActiveListId]);
 
   // Item operations
-  const handleAddItem = useCallback(async (name, quantity) => {
+  const handleAddItem = useCallback(async (name, quantity, unit) => {
     if (!activeListId) return false;
     try {
       // Check for duplicate (case-insensitive)
       const normalizedName = name.trim().toLowerCase();
       const existingItem = items.find(
-        i => i.name.toLowerCase() === normalizedName
+        i => i.name.toLowerCase() === normalizedName && (i.unit ?? "un") === unit
       );
 
       if (existingItem) {
@@ -152,7 +152,7 @@ export function useShoppingList() {
         return true;
       }
 
-      const newItem = await addItem(activeListId, name, quantity);
+      const newItem = await addItem(activeListId, name, quantity, unit);
       if (selectedList.current === activeListId) {
         setItems(prev => prev.some(item => item.id === newItem.id) ? prev : [...prev, newItem]);
       }
@@ -175,11 +175,18 @@ export function useShoppingList() {
   }, [activeListId]);
 
   const handleUpdateItem = useCallback(async (itemId, data) => {
-    if (!activeListId) return;
+    if (!activeListId) return false;
     try {
-      await updateItem(activeListId, itemId, data);
-      loadItems(activeListId);
-    } catch (e) { setError(e.message); }
+      const updated = await updateItem(activeListId, itemId, data);
+      if (selectedList.current === activeListId) {
+        setItems(prev => prev.map(item => item.id === itemId ? updated : item));
+        loadStats(activeListId);
+      }
+      return true;
+    } catch (e) {
+      if (e.status === 403) await loadLists();
+      return false;
+    }
   }, [activeListId]);
 
   const handleDeleteItem = useCallback(async (itemId) => {
@@ -192,13 +199,13 @@ export function useShoppingList() {
   }, [activeListId]);
 
   // Re-add item from history
-  const handleReAddFromHistory = useCallback(async (name, quantity) => {
+  const handleReAddFromHistory = useCallback(async (name, quantity, unit = "un") => {
     if (!activeListId) return;
     try {
       // Check if already in active list
       const normalizedName = name.toLowerCase();
       const existingItem = items.find(
-        i => i.name.toLowerCase() === normalizedName && !i.purchased
+        i => i.name.toLowerCase() === normalizedName && (i.unit ?? "un") === unit && !i.purchased
       );
 
       if (existingItem) {
@@ -209,7 +216,7 @@ export function useShoppingList() {
         return;
       }
 
-      const newItem = await addItem(activeListId, name, quantity || 1);
+      const newItem = await addItem(activeListId, name, quantity || 1, unit);
       if (selectedList.current === activeListId) {
         setItems(prev => prev.some(item => item.id === newItem.id) ? prev : [...prev, newItem]);
       }

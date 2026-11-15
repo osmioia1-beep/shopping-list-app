@@ -29,6 +29,12 @@ async function query(sql, params) {
   if (statement.startsWith('SELECT id FROM lists')) {
     return { rows: params[1] === 'legacy-owner' ? [{ id: listId }] : [] };
   }
+  if (statement.startsWith('UPDATE items SET name')) {
+    const [name, quantity, unit, itemId, targetList] = params;
+    assert.equal(targetList, listId);
+    if (itemId !== '7') return { rows: [] };
+    return { rows: [{ ...item, name: name ?? item.name, quantity: quantity ?? item.quantity, unit: unit ?? 'un' }] };
+  }
   if (/^(SELECT|INSERT INTO|UPDATE|DELETE FROM)\b/.test(statement)) {
     return { rows: [item] };
   }
@@ -90,6 +96,27 @@ test('list routes enforce membership and write roles through HTTP', async t => {
       }
       for (const [method, route, success] of writeRoutes) {
         assert.equal(await request(method, route), canWrite ? success : denied, method + ' ' + route);
+      }
+      if (role === 'editor') {
+        const updateQuantity = (body, itemId = 7) => fetch(origin + '/api/lists/' + listId + '/items/' + itemId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(5000),
+        });
+        const updated = await updateQuantity({ quantity: 500, unit: 'g' });
+        assert.equal(updated.status, 200);
+        assert.deepEqual(await updated.json(), { ...item, quantity: 500, unit: 'g' });
+        const unitOnly = await updateQuantity({ unit: 'kg' });
+        assert.deepEqual(await unitOnly.json(), { ...item, unit: 'kg' });
+        for (const body of [{ quantity: 0 }, { quantity: 1.5 }, { unit: 'invalid' }]) {
+          const response = await updateQuantity(body);
+          assert.equal(response.status, 400);
+          await response.arrayBuffer();
+        }
+        const missing = await updateQuantity({ quantity: 2 }, 999);
+        assert.equal(missing.status, 404);
+        await missing.arrayBuffer();
       }
     });
   }

@@ -87,10 +87,28 @@ function ErrorBanner({ error, onDismiss }) {
   );
 }
 
+const UNIT_OPTIONS = [
+  ["un", "Unidades"], ["g", "Gramas"], ["kg", "Quilos"],
+  ["ml", "Mililitros"], ["L", "Litros"], ["emb", "Embalagens"],
+];
+
+function UnitSelect({ unit, onChange, disabled }) {
+  return (
+    <select aria-label="Unidade" value={unit} onChange={event => onChange(event.target.value)} disabled={disabled}>
+      {UNIT_OPTIONS.map(([value, label]) => <option key={value} value={value} aria-label={label}>{value}</option>)}
+    </select>
+  );
+}
+
+function formatQuantity(item) {
+  return `${item.quantity} ${item.unit ?? "un"}`;
+}
+
 // ===== Add Item Form =====
 function AddItemForm({ onAdd }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [unit, setUnit] = useState("un");
   const [error, setError] = useState("");
 
   const inputRef = useRef(null);
@@ -103,16 +121,17 @@ function AddItemForm({ onAdd }) {
     if (saving || !name.trim()) return;
 
     const qty = Number(quantity);
-    if (!Number.isFinite(qty) || qty < 1) {
+    if (!Number.isInteger(qty) || qty < 1 || qty > 2147483647) {
       setError("A quantidade tem de ser pelo menos 1.");
       return;
     }
 
     setSaving(true);
     try {
-      if (await onAdd(name.trim(), Math.round(qty))) {
+      if (await onAdd(name.trim(), qty, unit)) {
         setName("");
         setQuantity(1);
+        setUnit("un");
         inputRef.current?.focus();
       }
     } finally {
@@ -130,9 +149,10 @@ function AddItemForm({ onAdd }) {
             value={name} onChange={(e) => setName(e.target.value)} autoComplete="off"
           />
           <input
-            type="number" name="quantity" max="999" inputMode="numeric" aria-label="Quantidade" readOnly={saving}
+            type="number" name="quantity" min="1" max="2147483647" inputMode="numeric" aria-label="Quantidade" readOnly={saving}
             value={quantity} onChange={(e) => setQuantity(e.target.valueAsNumber || "")}
           />
+          <UnitSelect unit={unit} onChange={setUnit} disabled={saving} />
         </div>
         <button type="submit" disabled={saving || !name.trim()}>{saving ? "A adicionar…" : "＋ Adicionar"}</button>
       </div>
@@ -142,8 +162,49 @@ function AddItemForm({ onAdd }) {
 }
 
 // ===== Item Card =====
-function ItemCard({ item, canEdit, onToggle, onDelete }) {
+function ItemCard({ item, canEdit, onToggle, onDelete, onUpdate }) {
   const [justChecked, setJustChecked] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const quantityButton = useRef(null);
+  const focusQuantity = useCallback(input => {
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }, []);
+
+  function closeEditor() {
+    setDraft(null);
+    setEditError("");
+    quantityButton.current?.focus();
+  }
+
+  async function saveQuantity(event) {
+    event.preventDefault();
+    if (saving) return;
+    const quantity = Number(draft.quantity);
+    if (!/^\d+$/.test(draft.quantity) || !Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) {
+      setEditError("Introduz uma quantidade inteira válida.");
+      return;
+    }
+    const changes = {};
+    if (quantity !== draft.originalQuantity) changes.quantity = quantity;
+    if (draft.unit !== draft.originalUnit) changes.unit = draft.unit;
+    if (Object.keys(changes).length === 0) {
+      closeEditor();
+      return;
+    }
+    setSaving(true);
+    setEditError("");
+    try {
+      if (await onUpdate(item.id, changes)) closeEditor();
+      else setEditError("Não foi possível guardar. Tenta novamente.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const handleCheck = useCallback(() => {
     haptic(); setJustChecked(true);
@@ -165,8 +226,34 @@ function ItemCard({ item, canEdit, onToggle, onDelete }) {
           aria-label={item.purchased ? "Comprado" : "Por comprar"}>{item.purchased ? "✓" : ""}</span>
       )}
       <div className="item-info"><div className="item-name">{item.name}</div></div>
-      <span className="item-quantity-badge">{item.quantity}</span>
+      {canEdit ? (
+        <button type="button" ref={quantityButton} className="item-quantity-badge"
+          aria-label={`Editar quantidade de ${item.name}, ${formatQuantity(item)}`}
+          aria-expanded={!!draft}
+          onClick={() => {
+            if (saving) return;
+            if (draft) closeEditor();
+            else {
+              const unit = item.unit ?? "un";
+              setDraft({ quantity: String(item.quantity), unit, originalQuantity: item.quantity, originalUnit: unit });
+            }
+          }}>
+          {formatQuantity(item)}
+        </button>
+      ) : <span className="item-quantity-badge">{formatQuantity(item)}</span>}
       {canEdit && <button className="item-delete" onClick={handleDelete} aria-label="Apagar">🗑</button>}
+      {canEdit && draft && (
+        <form className="item-quantity-editor" aria-label={`Quantidade de ${item.name}`} onSubmit={saveQuantity}
+          onKeyDown={event => { if (event.key === "Escape" && !saving) closeEditor(); }}>
+          <input ref={focusQuantity} type="text" inputMode="numeric" enterKeyHint="done" aria-label="Quantidade"
+            readOnly={saving} value={draft.quantity}
+            onChange={event => setDraft({ ...draft, quantity: event.target.value })} />
+          <UnitSelect unit={draft.unit} onChange={unit => setDraft({ ...draft, unit })} disabled={saving} />
+          <button type="submit" disabled={saving} aria-label="Guardar quantidade">✓</button>
+          <button type="button" disabled={saving} aria-label="Cancelar edição" onClick={closeEditor}>✕</button>
+          {editError && <p className="add-form-error" role="alert">{editError}</p>}
+        </form>
+      )}
     </div>
   );
 }
@@ -273,12 +360,12 @@ function HistoryPanel({ history, onReAdd, onClose }) {
           {displayItems.map((h, i) => (
             <div key={i} className="history-item">
               <div className="history-info">
-                <div className="history-name">{h.name}</div>
+                <div className="history-name">{h.name} · {h.unit ?? "un"}</div>
                 <div className="history-meta">
                   🕐 {formatDate(h.last_purchased_at)} · 🛒 {h.times_purchased}x comprado
                 </div>
               </div>
-              {onReAdd && <button className="history-readd" aria-label="Voltar a adicionar" onClick={() => onReAdd(h.name, h.total_quantity / h.times_purchased || 1)}>＋</button>}
+              {onReAdd && <button className="history-readd" aria-label="Voltar a adicionar" onClick={() => onReAdd(h.name, Math.round(h.total_quantity / h.times_purchased) || 1, h.unit)}>＋</button>}
             </div>
           ))}
           {history.length > 5 && (
@@ -311,11 +398,11 @@ function ExportMenu({ items, lists, activeListId }) {
     let text = `🛒 ${listName}\n\n`;
     if (activeItems.length > 0) {
       text += `📋 Por comprar (${activeItems.length}):\n`;
-      activeItems.forEach(i => { text += `  ☐ ${i.name} (${i.quantity})\n`; });
+      activeItems.forEach(i => { text += `  ☐ ${i.name} (${formatQuantity(i)})\n`; });
     }
     if (purchasedItems.length > 0) {
       text += `\n✅ Comprados (${purchasedItems.length}):\n`;
-      purchasedItems.forEach(i => { text += `  ✓ ${i.name} (${i.quantity})\n`; });
+      purchasedItems.forEach(i => { text += `  ✓ ${i.name} (${formatQuantity(i)})\n`; });
     }
     text += `\n— ${new Date().toLocaleDateString("pt-PT")}`;
     return text;
@@ -382,7 +469,7 @@ function ExportMenu({ items, lists, activeListId }) {
       doc.setFontSize(11);
       activeItems.forEach(i => {
         if (y > 270) { doc.addPage(); y = 20; }
-        doc.text(`[ ]  ${pdfSafe(i.name)}  (${i.quantity})`, 25, y);
+        doc.text(`[ ]  ${pdfSafe(i.name)}  (${formatQuantity(i)})`, 25, y);
         y += 7;
       });
       y += 5;
@@ -399,7 +486,7 @@ function ExportMenu({ items, lists, activeListId }) {
       doc.setFontSize(11);
       purchasedItems.forEach(i => {
         if (y > 270) { doc.addPage(); y = 20; }
-        doc.text(`x   ${pdfSafe(i.name)}  (${i.quantity})`, 25, y);
+        doc.text(`x   ${pdfSafe(i.name)}  (${formatQuantity(i)})`, 25, y);
         y += 7;
       });
     }
@@ -513,7 +600,7 @@ export default function App({ onLogout }) {
     items, history, stats,
     loading, error, setError, toast, accessNotice, setAccessNotice,
     createList, renameList, deleteList,
-    addItem, toggleItem, deleteItem, reAddFromHistory, reloadAll,
+    addItem, updateItem, toggleItem, deleteItem, reAddFromHistory, reloadAll,
   } = useShoppingList();
 
   const [isDark, toggleDark] = useDarkMode();
@@ -772,11 +859,11 @@ export default function App({ onLogout }) {
           </div>
         )}
         {activeItems.length === 0 && purchasedItems.length === 0 && (activeList ? <EmptyState hasSearch={!!searchQuery.trim()} canEdit={canEdit} /> : <p className="empty-state">Seleciona ou cria uma lista.</p>)}
-        {activeItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} />)}
+        {activeItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />)}
         {purchasedItems.length > 0 && (
           <>
             <div className="divider">Comprados ✓</div>
-            {purchasedItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} />)}
+            {purchasedItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />)}
           </>
         )}
       </div>
@@ -835,7 +922,7 @@ export default function App({ onLogout }) {
       )}
 
       {showHistory && activeList && (
-        <HistoryPanel history={history} onReAdd={canEdit ? (name, qty) => reAddFromHistory(name, Math.round(qty) || 1) : undefined} onClose={() => setShowHistory(false)} />
+        <HistoryPanel history={history} onReAdd={canEdit ? reAddFromHistory : undefined} onClose={() => setShowHistory(false)} />
       )}
     </div>
   );

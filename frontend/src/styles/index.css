@@ -382,8 +382,18 @@ input {
 .add-form input:focus { border-color: var(--primary); }
 
 .add-form input[name="quantity"] {
-  width: 80px; flex-shrink: 0; text-align: center; padding: 12px 8px;
+  width: 60px; flex-shrink: 0; text-align: center; padding: 12px 4px;
 }
+
+.add-form select,
+.item-quantity-editor input,
+.item-quantity-editor select {
+  min-width: 0; min-height: 44px; padding: 0 8px;
+  border: 2px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-card); color: var(--text); font-size: 1rem;
+}
+
+.add-form select { width: 65px; flex-shrink: 0; }
 
 .add-form button {
   width: 100%; padding: 14px 16px;
@@ -533,10 +543,27 @@ button.item-check { width: 44px; height: 44px; }
 
 .item-quantity-badge {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 28px; height: 28px;
+  min-width: 28px; height: 28px; padding: 0 8px;
   background: var(--primary-light); color: var(--primary);
   border-radius: 14px; font-size: 0.85rem; font-weight: 700; flex-shrink: 0;
 }
+button.item-quantity-badge { min-width: 44px; min-height: 44px; font-variant-numeric: tabular-nums; }
+.item-card:has(.item-quantity-editor) { flex-wrap: wrap; }
+.item-card.purchased:has(.item-quantity-editor) { opacity: 1; }
+.item-quantity-editor {
+  flex: 0 0 100%; display: grid; align-items: center;
+  grid-template-columns: minmax(0, 1fr) 65px 44px 44px; gap: 8px;
+}
+.item-quantity-editor button {
+  min-height: 44px; border-radius: var(--radius-sm);
+  background: var(--gray-100); color: var(--text); font-size: 1rem;
+}
+.item-quantity-editor button[type="submit"] { background: var(--primary); color: white; }
+.item-quantity-editor button:disabled { opacity: 0.6; }
+.item-quantity-editor .add-form-error { grid-column: 1 / -1; margin: 0; }
+button.item-quantity-badge:focus-visible,
+.item-quantity-editor :focus-visible,
+.add-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .item-card.purchased .item-quantity-badge { background: var(--gray-200); color: var(--gray-400); }
 [data-theme="dark"] .item-card.purchased .item-quantity-badge { background: var(--gray-300); }
 

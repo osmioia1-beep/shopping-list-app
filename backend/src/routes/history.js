@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { pool } from "../db/database.js";
 import { authorizeListAccess, requireListWriteAccess } from "../middleware/auth.js";
+import { ITEM_UNITS } from "../item-units.js";
 
 const router = Router({ mergeParams: true });
 
@@ -12,13 +13,13 @@ router.get("/history", async (req, res) => {
   try {
     const history = await pool.query(
       `SELECT 
-        name,
+        name, unit,
         COUNT(*) as times_purchased,
         MAX(purchased_at) as last_purchased_at,
         SUM(quantity) as total_quantity
        FROM purchase_history
        WHERE list_id = $1
-       GROUP BY name
+       GROUP BY name, unit
        ORDER BY last_purchased_at DESC`,
       [listId]
     );
@@ -32,16 +33,19 @@ router.get("/history", async (req, res) => {
 // Record a purchase in history (called when item is toggled to purchased)
 router.post("/history", requireListWriteAccess, async (req, res) => {
   const { listId } = req.params;
-  const { name, quantity } = req.body;
+  const { name, quantity, unit = "un" } = req.body;
 
   if (!name || !name.trim()) {
     return res.status(400).json({ error: "Name is required" });
   }
+  if (!ITEM_UNITS.includes(unit)) {
+    return res.status(400).json({ error: "Unidade inválida." });
+  }
 
   try {
     const result = await pool.query(
-      "INSERT INTO purchase_history (list_id, name, quantity) VALUES ($1, $2, $3) RETURNING *",
-      [listId, name.trim(), Math.max(1, parseInt(quantity) || 1)]
+      "INSERT INTO purchase_history (list_id, name, quantity, unit) VALUES ($1, $2, $3, $4) RETURNING *",
+      [listId, name.trim(), Math.max(1, parseInt(quantity) || 1), unit]
     );
     res.status(201).json(result.rows[0]);
   } catch (e) {
