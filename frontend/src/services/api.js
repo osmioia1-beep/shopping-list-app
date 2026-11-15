@@ -52,10 +52,10 @@ export const deleteList = (id) =>
 // Items
 export const getItems = (listId) =>
   fetchJSON(`${API_BASE}/lists/${listId}/items`);
-export const addItem = (listId, name, quantity, unit) =>
+export const addItem = (listId, name, quantity, unit, category) =>
   fetchJSON(`${API_BASE}/lists/${listId}/items`, {
     method: "POST",
-    body: JSON.stringify({ name, quantity, unit }),
+    body: JSON.stringify({ name, quantity, unit, category }),
   });
 export const updateItem = (listId, itemId, data) =>
   fetchJSON(`${API_BASE}/lists/${listId}/items/${itemId}`, {

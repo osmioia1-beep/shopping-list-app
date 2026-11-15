@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from "react"
 import { useAuth } from './context/AuthContext.jsx';
 import { useShoppingList } from './hooks/useShoppingList.js';
 import { useRealtimeSync } from "./hooks/useRealtimeSync.js";
+import { ITEM_CATEGORIES, UNCATEGORIZED } from "./item-categories.js";
 import { supabase } from "./services/supabase.js";
 
 // ===== Dark Mode Hook =====
@@ -104,15 +105,31 @@ function formatQuantity(item) {
   return `${item.quantity} ${item.unit ?? "un"}`;
 }
 
+function CategorySelect({ category, onChange, disabled }) {
+  return (
+    <select className="category-select" aria-label="Categoria" value={category}
+      onChange={event => onChange(event.target.value)} disabled={disabled}>
+      {ITEM_CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  );
+}
+
 // ===== Add Item Form =====
-function AddItemForm({ onAdd }) {
+function AddItemForm({ onAdd, items, history }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("un");
+  const [chosenCategory, setChosenCategory] = useState(null);
   const [error, setError] = useState("");
 
   const inputRef = useRef(null);
   const [saving, setSaving] = useState(false);
+  const normalizedName = name.trim().toLowerCase();
+  const matchesName = item => item.name.toLowerCase() === normalizedName;
+  const category = chosenCategory
+    ?? items.find(item => matchesName(item) && (item.unit ?? "un") === unit)?.category
+    ?? history.find(matchesName)?.category
+    ?? UNCATEGORIZED;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -128,10 +145,11 @@ function AddItemForm({ onAdd }) {
 
     setSaving(true);
     try {
-      if (await onAdd(name.trim(), qty, unit)) {
+      if (await onAdd(name.trim(), qty, unit, category)) {
         setName("");
         setQuantity(1);
         setUnit("un");
+        setChosenCategory(null);
         inputRef.current?.focus();
       }
     } finally {
@@ -146,7 +164,7 @@ function AddItemForm({ onAdd }) {
           <input
             ref={inputRef} readOnly={saving} enterKeyHint="done" aria-label="Nome do artigo"
             type="text" name="name" placeholder="Adicionar item..."
-            value={name} onChange={(e) => setName(e.target.value)} autoComplete="off"
+            value={name} onChange={e => { setName(e.target.value); setChosenCategory(null); }} autoComplete="off"
           />
           <input
             type="number" name="quantity" min="1" max="2147483647" inputMode="numeric" aria-label="Quantidade" readOnly={saving}
@@ -154,6 +172,7 @@ function AddItemForm({ onAdd }) {
           />
           <UnitSelect unit={unit} onChange={setUnit} disabled={saving} />
         </div>
+        <CategorySelect category={category} onChange={setChosenCategory} disabled={saving} />
         <button type="submit" disabled={saving || !name.trim()}>{saving ? "A adicionar…" : "＋ Adicionar"}</button>
       </div>
       {error && <div className="add-form-error">{error}</div>}
@@ -192,6 +211,7 @@ function ItemCard({ item, canEdit, onToggle, onDelete, onUpdate }) {
     const changes = {};
     if (quantity !== draft.originalQuantity) changes.quantity = quantity;
     if (draft.unit !== draft.originalUnit) changes.unit = draft.unit;
+    if (draft.category !== draft.originalCategory) changes.category = draft.category;
     if (Object.keys(changes).length === 0) {
       closeEditor();
       return;
@@ -228,14 +248,18 @@ function ItemCard({ item, canEdit, onToggle, onDelete, onUpdate }) {
       <div className="item-info"><div className="item-name">{item.name}</div></div>
       {canEdit ? (
         <button type="button" ref={quantityButton} className="item-quantity-badge"
-          aria-label={`Editar quantidade de ${item.name}, ${formatQuantity(item)}`}
+          aria-label={`Editar quantidade e categoria de ${item.name}, ${formatQuantity(item)}`}
           aria-expanded={!!draft}
           onClick={() => {
             if (saving) return;
             if (draft) closeEditor();
             else {
               const unit = item.unit ?? "un";
-              setDraft({ quantity: String(item.quantity), unit, originalQuantity: item.quantity, originalUnit: unit });
+              const category = item.category ?? UNCATEGORIZED;
+              setDraft({
+                quantity: String(item.quantity), unit, category,
+                originalQuantity: item.quantity, originalUnit: unit, originalCategory: category,
+              });
             }
           }}>
           {formatQuantity(item)}
@@ -251,11 +275,29 @@ function ItemCard({ item, canEdit, onToggle, onDelete, onUpdate }) {
           <UnitSelect unit={draft.unit} onChange={unit => setDraft({ ...draft, unit })} disabled={saving} />
           <button type="submit" disabled={saving} aria-label="Guardar quantidade">✓</button>
           <button type="button" disabled={saving} aria-label="Cancelar edição" onClick={closeEditor}>✕</button>
+          <CategorySelect category={draft.category} onChange={category => setDraft({ ...draft, category })} disabled={saving} />
           {editError && <p className="add-form-error" role="alert">{editError}</p>}
         </form>
       )}
     </div>
   );
+}
+
+function CategorizedItems({ items, ...cardProps }) {
+  const groups = new Map(ITEM_CATEGORIES.map(([value]) => [value, []]));
+  for (const item of items) {
+    (groups.get(item.category) ?? groups.get(UNCATEGORIZED)).push(item);
+  }
+  return ITEM_CATEGORIES.map(([value, label]) => {
+    const group = groups.get(value);
+    if (!group.length) return null;
+    return (
+      <section key={value} aria-label={label}>
+        <h3 className="item-category-heading">{label}</h3>
+        {group.map(item => <ItemCard key={item.id} item={item} {...cardProps} />)}
+      </section>
+    );
+  });
 }
 
 // ===== List Tabs =====
@@ -365,7 +407,7 @@ function HistoryPanel({ history, onReAdd, onClose }) {
                   🕐 {formatDate(h.last_purchased_at)} · 🛒 {h.times_purchased}x comprado
                 </div>
               </div>
-              {onReAdd && <button className="history-readd" aria-label="Voltar a adicionar" onClick={() => onReAdd(h.name, Math.round(h.total_quantity / h.times_purchased) || 1, h.unit)}>＋</button>}
+              {onReAdd && <button className="history-readd" aria-label="Voltar a adicionar" onClick={() => onReAdd(h.name, Math.round(h.total_quantity / h.times_purchased) || 1, h.unit, h.category)}>＋</button>}
             </div>
           ))}
           {history.length > 5 && (
@@ -842,7 +884,7 @@ export default function App({ onLogout }) {
       <Toast message={toast} />
 
       {accessNotice && <ErrorBanner error={accessNotice} onDismiss={() => setAccessNotice(null)} />}
-      {canEdit && <AddItemForm key={activeListId} onAdd={addItem} />}
+      {canEdit && <AddItemForm key={activeListId} onAdd={addItem} items={items} history={history} />}
 
       <Toolbar
         searchQuery={searchQuery} setSearchQuery={setSearchQuery}
@@ -859,11 +901,11 @@ export default function App({ onLogout }) {
           </div>
         )}
         {activeItems.length === 0 && purchasedItems.length === 0 && (activeList ? <EmptyState hasSearch={!!searchQuery.trim()} canEdit={canEdit} /> : <p className="empty-state">Seleciona ou cria uma lista.</p>)}
-        {activeItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />)}
+        <CategorizedItems items={activeItems} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />
         {purchasedItems.length > 0 && (
           <>
             <div className="divider">Comprados ✓</div>
-            {purchasedItems.map((item) => <ItemCard key={item.id} item={item} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />)}
+            <CategorizedItems items={purchasedItems} canEdit={canEdit} onToggle={toggleItem} onDelete={deleteItem} onUpdate={updateItem} />
           </>
         )}
       </div>

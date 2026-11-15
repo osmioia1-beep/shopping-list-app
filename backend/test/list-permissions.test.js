@@ -30,10 +30,13 @@ async function query(sql, params) {
     return { rows: params[1] === 'legacy-owner' ? [{ id: listId }] : [] };
   }
   if (statement.startsWith('UPDATE items SET name')) {
-    const [name, quantity, unit, itemId, targetList] = params;
+    const [name, quantity, unit, category, itemId, targetList] = params;
     assert.equal(targetList, listId);
     if (itemId !== '7') return { rows: [] };
-    return { rows: [{ ...item, name: name ?? item.name, quantity: quantity ?? item.quantity, unit: unit ?? 'un' }] };
+    return { rows: [{
+      ...item, name: name ?? item.name, quantity: quantity ?? item.quantity,
+      unit: unit ?? 'un', category: category ?? 'uncategorized',
+    }] };
   }
   if (/^(SELECT|INSERT INTO|UPDATE|DELETE FROM)\b/.test(statement)) {
     return { rows: [item] };
@@ -106,10 +109,13 @@ test('list routes enforce membership and write roles through HTTP', async t => {
         });
         const updated = await updateQuantity({ quantity: 500, unit: 'g' });
         assert.equal(updated.status, 200);
-        assert.deepEqual(await updated.json(), { ...item, quantity: 500, unit: 'g' });
+        assert.deepEqual(await updated.json(), { ...item, quantity: 500, unit: 'g', category: 'uncategorized' });
         const unitOnly = await updateQuantity({ unit: 'kg' });
-        assert.deepEqual(await unitOnly.json(), { ...item, unit: 'kg' });
-        for (const body of [{ quantity: 0 }, { quantity: 1.5 }, { unit: 'invalid' }]) {
+        assert.deepEqual(await unitOnly.json(), { ...item, unit: 'kg', category: 'uncategorized' });
+        const categoryOnly = await updateQuantity({ category: 'produce' });
+        assert.equal(categoryOnly.status, 200);
+        assert.deepEqual(await categoryOnly.json(), { ...item, unit: 'un', category: 'produce' });
+        for (const body of [{ quantity: 0 }, { quantity: 1.5 }, { unit: 'invalid' }, { category: 'invalid' }]) {
           const response = await updateQuantity(body);
           assert.equal(response.status, 400);
           await response.arrayBuffer();

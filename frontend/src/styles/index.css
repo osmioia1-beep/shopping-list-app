@@ -368,8 +368,8 @@ input {
   transition: background 0.3s, border-color 0.3s;
 }
 
-.add-form-row { display: flex; flex-direction: column; gap: 8px; }
-.add-form-row .form-top { display: flex; gap: 8px; }
+.add-form-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.add-form-row .form-top { display: flex; grid-column: 1 / -1; gap: 8px; }
 
 .add-form input {
   width: 100%; padding: 12px 16px;
@@ -394,6 +394,14 @@ input {
 }
 
 .add-form select { width: 65px; flex-shrink: 0; }
+.add-form .category-select { width: 100%; }
+
+.item-category-heading {
+  padding: 10px 4px 5px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
 
 .add-form button {
   width: 100%; padding: 14px 16px;
@@ -423,8 +431,6 @@ input {
   .header h1 { font-size: 1.25rem; }
   .header-subtitle { font-size: 0.8rem; }
   .add-form { padding: 16px; }
-  .add-form-row { flex-direction: row; align-items: stretch; }
-  .add-form-row .form-top { flex: 1; min-width: 0; }
   .add-form input[name="name"] { flex: 1; }
   .add-form button { width: auto; padding: 12px 24px; font-size: 0.9rem; white-space: nowrap; }
 }
@@ -561,6 +567,7 @@ button.item-quantity-badge { min-width: 44px; min-height: 44px; font-variant-num
 .item-quantity-editor button[type="submit"] { background: var(--primary); color: white; }
 .item-quantity-editor button:disabled { opacity: 0.6; }
 .item-quantity-editor .add-form-error { grid-column: 1 / -1; margin: 0; }
+.item-quantity-editor .category-select { grid-column: 1 / -1; width: 100%; }
 button.item-quantity-badge:focus-visible,
 .item-quantity-editor :focus-visible,
 .add-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

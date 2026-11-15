@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { UNCATEGORIZED } from "../item-categories.js";
 import {
   getLists, createList, updateList, deleteList,
   getItems, addItem, updateItem, toggleItem, deleteItem,
@@ -125,7 +126,7 @@ export function useShoppingList() {
   }, [setActiveListId]);
 
   // Item operations
-  const handleAddItem = useCallback(async (name, quantity, unit) => {
+  const handleAddItem = useCallback(async (name, quantity, unit, category) => {
     if (!activeListId) return false;
     try {
       // Check for duplicate (case-insensitive)
@@ -136,6 +137,9 @@ export function useShoppingList() {
 
       if (existingItem) {
         if (existingItem.purchased) {
+          if ((existingItem.category ?? UNCATEGORIZED) !== category) {
+            await updateItem(activeListId, existingItem.id, { category });
+          }
           // Item exists but is purchased — uncheck it
           await toggleItem(activeListId, existingItem.id);
           loadItems(activeListId);
@@ -145,14 +149,14 @@ export function useShoppingList() {
         } else {
           // Item exists and is active — increment quantity
           const newQty = (existingItem.quantity || 1) + (quantity || 1);
-          await updateItem(activeListId, existingItem.id, { quantity: newQty });
+          await updateItem(activeListId, existingItem.id, { quantity: newQty, category });
           loadItems(activeListId);
           showToast(`"${existingItem.name}" já existe. Quantidade atualizada para ${newQty}.`);
         }
         return true;
       }
 
-      const newItem = await addItem(activeListId, name, quantity, unit);
+      const newItem = await addItem(activeListId, name, quantity, unit, category);
       if (selectedList.current === activeListId) {
         setItems(prev => prev.some(item => item.id === newItem.id) ? prev : [...prev, newItem]);
       }
@@ -199,7 +203,7 @@ export function useShoppingList() {
   }, [activeListId]);
 
   // Re-add item from history
-  const handleReAddFromHistory = useCallback(async (name, quantity, unit = "un") => {
+  const handleReAddFromHistory = useCallback(async (name, quantity, unit = "un", category = UNCATEGORIZED) => {
     if (!activeListId) return;
     try {
       // Check if already in active list
@@ -216,7 +220,7 @@ export function useShoppingList() {
         return;
       }
 
-      const newItem = await addItem(activeListId, name, quantity || 1, unit);
+      const newItem = await addItem(activeListId, name, quantity || 1, unit, category);
       if (selectedList.current === activeListId) {
         setItems(prev => prev.some(item => item.id === newItem.id) ? prev : [...prev, newItem]);
       }
