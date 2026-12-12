@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../services/supabase.js';
+import { acceptInvite } from '../services/api.js';
 
 export function AcceptInvite({ token, onDone }) {
   const [status, setStatus] = useState('loading'); // loading, logged_out, processing, success, error
   const [message, setMessage] = useState('');
   const [listName, setListName] = useState('');
+
+  const accepting = useRef(false);
 
   useEffect(() => {
     checkSession();
@@ -18,36 +21,25 @@ export function AcceptInvite({ token, onDone }) {
       return;
     }
     // Auto-accept if logged in
-    acceptInvite(session.access_token);
+    submitInvite();
   };
 
-  const acceptInvite = async (accessToken) => {
+  const submitInvite = async () => {
+    if (accepting.current) return;
+    accepting.current = true;
     setStatus('processing');
     setMessage('A aceitar convite...');
 
     try {
-      const res = await fetch(`/api/lists/accept-invite/${token}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`
-        }
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setStatus('error');
-        setMessage(data.error || 'Erro ao aceitar convite');
-        return;
-      }
-
+      const data = await acceptInvite(token);
       setStatus('success');
       setMessage(data.message);
       setListName(data.listId);
-    } catch (e) {
+    } catch (error) {
       setStatus('error');
-      setMessage('Erro de ligação. Tenta novamente.');
+      setMessage(error.message || 'Erro ao aceitar convite');
+    } finally {
+      accepting.current = false;
     }
   };
 
@@ -63,7 +55,7 @@ export function AcceptInvite({ token, onDone }) {
     }
 
     if (data?.session) {
-      acceptInvite(data.session.access_token);
+      submitInvite();
     }
   };
 

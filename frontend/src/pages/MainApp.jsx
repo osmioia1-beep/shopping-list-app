@@ -6,7 +6,7 @@ import { AcceptInvite } from './AcceptInvite.jsx';
 import App from '../App.jsx';
 
 export default function MainApp() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, profileError, retryProfile } = useAuth();
   const [authView, setAuthView] = useState('login');
 
   // Check if this is an invite link
@@ -42,5 +42,17 @@ export default function MainApp() {
     return <Login onSignup={() => setAuthView('signup')} />;
   }
 
-  return <App onLogout={logout} />;
+  if (profileError) {
+    return (
+      <div className="login-container">
+        <div className="login-box">
+          <p role="alert">Não foi possível carregar a conta. {profileError}</p>
+          <button className="login-button" onClick={retryProfile}>Tentar novamente</button>
+          <button className="link-button" onClick={logout}>Sair</button>
+        </div>
+      </div>
+    );
+  }
+
+  return <App key={user.id} onLogout={logout} />;
 }

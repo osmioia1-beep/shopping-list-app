@@ -141,7 +141,7 @@ export function useShoppingList() {
             await updateItem(activeListId, existingItem.id, { category });
           }
           // Item exists but is purchased — uncheck it
-          await toggleItem(activeListId, existingItem.id);
+          await toggleItem(activeListId, existingItem.id, false);
           loadItems(activeListId);
           loadHistory(activeListId);
           loadStats(activeListId);
@@ -171,12 +171,14 @@ export function useShoppingList() {
   const handleToggleItem = useCallback(async (itemId) => {
     if (!activeListId) return;
     try {
-      await toggleItem(activeListId, itemId);
+      const item = items.find(candidate => candidate.id === itemId);
+      if (!item) return;
+      await toggleItem(activeListId, itemId, !item.purchased);
       loadItems(activeListId);
       loadHistory(activeListId);
       loadStats(activeListId);
     } catch (e) { setError(e.message); }
-  }, [activeListId]);
+  }, [activeListId, items]);
 
   const handleUpdateItem = useCallback(async (itemId, data) => {
     if (!activeListId) return false;

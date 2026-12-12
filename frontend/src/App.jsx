@@ -3,7 +3,7 @@ import { useAuth } from './context/AuthContext.jsx';
 import { useShoppingList } from './hooks/useShoppingList.js';
 import { useRealtimeSync } from "./hooks/useRealtimeSync.js";
 import { ITEM_CATEGORIES, UNCATEGORIZED } from "./item-categories.js";
-import { supabase } from "./services/supabase.js";
+import { createInvite } from "./services/api.js";
 
 // ===== Dark Mode Hook =====
 function useDarkMode() {
@@ -680,29 +680,8 @@ export default function App({ onLogout }) {
     setShareLoading(true);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        setShareError('Precisas de estar logado');
-        setShareLoading(false);
-        return;
-      }
-
-      const res = await fetch(`/api/lists/${activeListId}/invite-link`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({ role: shareRole })
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setShareError(data.error || 'Erro ao gerar link');
-      } else {
-        setShareLink(data.inviteLink);
-      }
+      const { inviteLink } = await createInvite(activeListId, shareRole);
+      setShareLink(new URL(inviteLink, window.location.origin).href);
     } catch (e) {
       setShareError('Erro ao gerar link');
     } finally {

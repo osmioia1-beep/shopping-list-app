@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL = "https://lfatskduuzwdqoomtphh.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_glIqqTFNY8hDXl_3qaEOFQ_BWX8QU8T";
+const staticSite = import.meta.env.VITE_DATA_API === "supabase";
+const defaultUrl = staticSite ? undefined : "https://lfatskduuzwdqoomtphh.supabase.co";
+const defaultKey = staticSite ? undefined : "sb_publishable_glIqqTFNY8hDXl_3qaEOFQ_BWX8QU8T";
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+export const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL || defaultUrl,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || defaultKey,
+);

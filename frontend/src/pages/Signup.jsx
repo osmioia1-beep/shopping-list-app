@@ -6,16 +6,19 @@ export function Signup({ onBackToLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     try {
       const result = await signup(email, password);
       if (!result?.success) {
         setError(result?.error?.message || 'Erro ao criar conta');
+      } else if (!result.data.session) {
+        setNotice('Confirma a conta através do link enviado para o teu e-mail.');
       }
-      // On success, auth context updates user → MainApp shows App
     } catch (err) {
       const msg = err?.error_description || err?.message || '';
       if (msg.includes('rate limit')) {
@@ -34,6 +37,7 @@ export function Signup({ onBackToLogin }) {
       <div className="login-box">
         <h2>Criar Conta</h2>
         {error && <div className="login-error">{error}</div>}
+        {notice && <p role="status">{notice}</p>}
         <form onSubmit={handleSubmit} className="login-form">
           <div className="form-group">
             <label htmlFor="signup-email">Email</label>

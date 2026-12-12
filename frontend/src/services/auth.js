@@ -2,7 +2,11 @@ import { supabase } from "./supabase.js";
 
 export const authService = {
   signUp: async (email, password) => {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: new URL("/", window.location.origin).href },
+    });
     if (error) throw error;
     return data;
   },
