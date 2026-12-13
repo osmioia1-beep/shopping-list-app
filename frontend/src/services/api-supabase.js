@@ -39,6 +39,6 @@ export const getStats = id => rpc("stats", list(id));
 
 export async function createInvite(id, role) {
   const token = await rpc("create_invite", { ...list(id), p_role: role });
-  return { inviteLink: `/accept-invite/${encodeURIComponent(token)}` };
+  return { inviteLink: `/#accept-invite/${encodeURIComponent(token)}` };
 }
 export const acceptInvite = token => rpc("accept_invite", { p_token: token });

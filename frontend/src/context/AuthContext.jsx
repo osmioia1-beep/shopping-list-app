@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
   const [profileError, setProfileError] = useState(null);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const userId = user?.id;
-  const onInvitePage = window.location.pathname.startsWith("/accept-invite/");
+  const onInvitePage = window.location.pathname.startsWith("/accept-invite/") || /^#accept-invite\/[a-f0-9-]+$/i.test(window.location.hash);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {

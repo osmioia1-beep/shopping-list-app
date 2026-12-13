@@ -11,7 +11,7 @@ export default function MainApp() {
 
   // Check if this is an invite link
   const inviteMatch = window.location.pathname.match(/^\/accept-invite\/(.+)$/);
-  const inviteToken = inviteMatch ? inviteMatch[1] : null;
+  const inviteToken = inviteMatch?.[1] ?? window.location.hash.match(/^#accept-invite\/([a-f0-9-]+)$/i)?.[1];
 
   if (loading) {
     return (
